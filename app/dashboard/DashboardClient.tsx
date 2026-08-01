@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 type View = "overview" | "knowledge" | "projects" | "parse" | "generate" | "risk";
 type DocumentItem = { id?: string; name: string; type: string; meta: string; status: string };
 type KnowledgeDocument = { id: string; filename: string; category: string; industry?: string | null; validUntil?: string | null; status: string; chunkCount: number };
+type ChunkItem = { id: string; chunkIndex: number; content: string; chunkType: string; metadata: Record<string, unknown> };
 type ParsedRequirement = { requirementNo: string; category: string; content: string; mandatory: boolean; sourceLocation: string };
 type ParsedProject = { id: string; name: string; requirementCount: number; requirements: ParsedRequirement[] };
 type GenerationResult = { riskSummary: { high: number; medium: number; low: number }; downloads: { excel: string; docx: string }; modules: Record<string, string> };
@@ -50,6 +51,12 @@ export default function DashboardClient({ displayName }: { displayName: string }
   const [parsedProject, setParsedProject] = useState<ParsedProject | null>(null);
   const [generationResult, setGenerationResult] = useState<GenerationResult | null>(null);
   const [generationBusy, setGenerationBusy] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState<DocumentItem | null>(null);
+  const [chunks, setChunks] = useState<ChunkItem[]>([]);
+  const [chunkTotal, setChunkTotal] = useState(0);
+  const [chunkPage, setChunkPage] = useState(1);
+  const [chunkQuery, setChunkQuery] = useState("");
+  const [chunkLoading, setChunkLoading] = useState(false);
 
   const initials = useMemo(() => displayName.slice(0, 1).toUpperCase(), [displayName]);
 
@@ -118,6 +125,46 @@ export default function DashboardClient({ displayName }: { displayName: string }
         setDocuments((current) => current.map((document) => document.id === pendingId ? { ...document, status: "处理失败" } : document));
         showToast(error instanceof Error ? error.message : "上传失败，请检查本地引擎");
       }
+    }
+  }
+
+  async function loadChunks(document: DocumentItem, page = 1, query = "") {
+    if (!document.id || document.id.startsWith("pending-")) {
+      showToast("该文件尚未完成入库");
+      return;
+    }
+    setSelectedDocument(document);
+    setChunkLoading(true);
+    try {
+      const response = await fetch(`${LOCAL_RAG_API}/v1/knowledge/${document.id}/chunks?page=${page}&pageSize=12&q=${encodeURIComponent(query)}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "读取切片失败");
+      setChunks(payload.chunks || []);
+      setChunkTotal(payload.total || 0);
+      setChunkPage(payload.page || page);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "读取切片失败");
+    } finally {
+      setChunkLoading(false);
+    }
+  }
+
+  async function removeKnowledgeDocument() {
+    if (!selectedDocument?.id) return;
+    const confirmed = window.confirm(`确定将“${selectedDocument.name}”移出企业知识库吗？对应切片也会一并删除，此操作不可撤销。`);
+    if (!confirmed) return;
+    try {
+      const response = await fetch(`${LOCAL_RAG_API}/v1/knowledge/${selectedDocument.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const payload = await response.json();
+        throw new Error(payload.error || "删除失败");
+      }
+      setDocuments((current) => current.filter((document) => document.id !== selectedDocument.id));
+      setSelectedDocument(null);
+      setChunks([]);
+      showToast("文件及其知识切片已移出知识库");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "删除失败");
     }
   }
 
@@ -199,7 +246,10 @@ export default function DashboardClient({ displayName }: { displayName: string }
 
         <div className="app-content">
           {view === "overview" && <Overview onNavigate={setView} />}
-          {view === "knowledge" && <Knowledge documents={documents} onFiles={handleFiles} />}
+          {view === "knowledge" && <Knowledge documents={documents} onFiles={handleFiles} onOpenDocument={(document) => {
+            setChunkQuery("");
+            void loadChunks(document, 1, "");
+          }} />}
           {view === "projects" && (
             <Projects projectName={projectName} setProjectName={setProjectName} industry={industry} setIndustry={setIndustry} setTenderFile={setTenderFile} engineOnline={engineOnline} onCreate={createProject} onNavigate={setView} />
           )}
@@ -208,6 +258,19 @@ export default function DashboardClient({ displayName }: { displayName: string }
           {view === "risk" && <Risk result={generationResult} onToast={showToast} />}
         </div>
       </section>
+      {selectedDocument && <ChunkViewer
+        document={selectedDocument}
+        chunks={chunks}
+        total={chunkTotal}
+        page={chunkPage}
+        query={chunkQuery}
+        loading={chunkLoading}
+        onQueryChange={setChunkQuery}
+        onSearch={() => void loadChunks(selectedDocument, 1, chunkQuery)}
+        onPage={(page) => void loadChunks(selectedDocument, page, chunkQuery)}
+        onClose={() => setSelectedDocument(null)}
+        onDelete={() => void removeKnowledgeDocument()}
+      />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
   );
@@ -261,7 +324,7 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
   );
 }
 
-function Knowledge({ documents, onFiles }: { documents: DocumentItem[]; onFiles: (files: FileList | null) => void }) {
+function Knowledge({ documents, onFiles, onOpenDocument }: { documents: DocumentItem[]; onFiles: (files: FileList | null) => void; onOpenDocument: (document: DocumentItem) => void }) {
   return (
     <>
       <div className="page-heading"><div><h2>企业知识资产</h2><p>管理生成标书时可引用的真实企业资料。</p></div><span className="badge">向量库运行正常</span></div>
@@ -273,7 +336,7 @@ function Knowledge({ documents, onFiles }: { documents: DocumentItem[]; onFiles:
           </label>
           <div className="callout" style={{ marginTop: 12 }}><h4>这里只上传企业自有资料</h4><p>招标文件请到“投标项目”上传，避免把采购要求误判成企业资质或技术能力。</p></div>
           <div className="doc-list">
-            {documents.map((doc, index) => <div className="doc-row" key={`${doc.name}-${index}`}><div className="doc-icon">{doc.type}</div><div><b>{doc.name}</b><small>{doc.meta}</small></div><span>{doc.status}</span><span>•••</span></div>)}
+            {documents.map((doc, index) => <div className="doc-row" key={doc.id || `${doc.name}-${index}`}><div className="doc-icon">{doc.type}</div><div><b>{doc.name}</b><small>{doc.meta}</small></div><span>{doc.status}</span><button className="doc-action" type="button" onClick={() => onOpenDocument(doc)}>查看切片</button></div>)}
           </div>
         </section>
         <aside>
@@ -288,6 +351,31 @@ function Knowledge({ documents, onFiles }: { documents: DocumentItem[]; onFiles:
       </div>
     </>
   );
+}
+
+function ChunkViewer({ document, chunks, total, page, query, loading, onQueryChange, onSearch, onPage, onClose, onDelete }: {
+  document: DocumentItem;
+  chunks: ChunkItem[];
+  total: number;
+  page: number;
+  query: string;
+  loading: boolean;
+  onQueryChange: (value: string) => void;
+  onSearch: () => void;
+  onPage: (page: number) => void;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const totalPages = Math.max(Math.ceil(total / 12), 1);
+  return <div className="chunk-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="chunk-drawer" role="dialog" aria-modal="true" aria-labelledby="chunk-title">
+      <header className="chunk-header"><div><span className="section-kicker">KNOWLEDGE CHUNKS</span><h2 id="chunk-title">知识切片详情</h2><p title={document.name}>{document.name}</p></div><button className="chunk-close" type="button" aria-label="关闭切片详情" onClick={onClose}>×</button></header>
+      <form className="chunk-search" onSubmit={(event) => { event.preventDefault(); onSearch(); }}><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="搜索切片正文，例如：摄像机、质保、证书编号" /><button className="button button-quiet" type="submit">搜索</button></form>
+      <div className="chunk-toolbar"><span>共 {total} 个匹配切片 · 第 {page}/{totalPages} 页</span><button type="button" onClick={onDelete}>移出知识库</button></div>
+      <div className="chunk-list">{loading ? <div className="empty-state">正在读取切片…</div> : chunks.length ? chunks.map((chunk) => <article className="chunk-card" key={chunk.id}><div><span>切片 #{chunk.chunkIndex + 1}</span><span>{chunk.chunkType === "table" ? "表格" : "正文"}</span></div><p>{chunk.content}</p><small>来源：{document.name}</small></article>) : <div className="empty-state">没有找到匹配的切片</div>}</div>
+      <footer className="chunk-pagination"><button type="button" disabled={page <= 1 || loading} onClick={() => onPage(page - 1)}>上一页</button><span>{page} / {totalPages}</span><button type="button" disabled={page >= totalPages || loading} onClick={() => onPage(page + 1)}>下一页</button></footer>
+    </section>
+  </div>;
 }
 
 function Projects({ projectName, setProjectName, industry, setIndustry, setTenderFile, engineOnline, onCreate, onNavigate }: { projectName: string; setProjectName: (value: string) => void; industry: string; setIndustry: (value: string) => void; setTenderFile: (file: File | null) => void; engineOnline: boolean; onCreate: (event: FormEvent<HTMLFormElement>) => void; onNavigate: (view: View) => void }) {

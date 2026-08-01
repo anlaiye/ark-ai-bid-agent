@@ -49,6 +49,34 @@ app.get("/v1/knowledge", async () => {
   return { documents: rows };
 });
 
+app.get("/v1/knowledge/:id/chunks", async (request, reply) => {
+  const page = Math.max(Number(request.query?.page || 1), 1);
+  const pageSize = Math.min(Math.max(Number(request.query?.pageSize || 12), 1), 100);
+  const query = String(request.query?.q || "").trim();
+  const { rows: articles } = await pool.query(`SELECT id, filename, category, industry, product_type AS "productType",
+    valid_until AS "validUntil", status, created_at AS "createdAt" FROM kb_articles
+    WHERE id=$1 AND organization_id=$2`, [request.params.id, config.organizationId]);
+  if (!articles[0]) return reply.code(404).send({ error: "知识库文件不存在" });
+
+  const where = `article_id=$1 AND organization_id=$2 AND ($3='' OR content ILIKE '%' || $3 || '%')`;
+  const [{ rows: totals }, { rows: chunks }] = await Promise.all([
+    pool.query(`SELECT COUNT(*)::int AS total FROM kb_chunks WHERE ${where}`, [request.params.id, config.organizationId, query]),
+    pool.query(`SELECT id, chunk_index AS "chunkIndex", content, chunk_type AS "chunkType", metadata, created_at AS "createdAt"
+      FROM kb_chunks WHERE ${where} ORDER BY chunk_index LIMIT $4 OFFSET $5`,
+    [request.params.id, config.organizationId, query, pageSize, (page - 1) * pageSize]),
+  ]);
+  return { document: articles[0], chunks, total: totals[0].total, page, pageSize, query };
+});
+
+app.delete("/v1/knowledge/:id", async (request, reply) => {
+  const { rows } = await pool.query("DELETE FROM kb_articles WHERE id=$1 AND organization_id=$2 RETURNING storage_path AS \"storagePath\"", [request.params.id, config.organizationId]);
+  if (!rows[0]) return reply.code(404).send({ error: "知识库文件不存在" });
+  await fs.unlink(rows[0].storagePath).catch((error) => {
+    if (error.code !== "ENOENT") request.log.warn(error, "删除原始文件失败");
+  });
+  return reply.code(204).send();
+});
+
 app.post("/v1/knowledge/upload", async (request, reply) => {
   const payload = await multipartPayload(request);
   const articleId = crypto.randomUUID();
