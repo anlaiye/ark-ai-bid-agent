@@ -4,7 +4,8 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type View = "overview" | "knowledge" | "projects" | "parse" | "generate" | "risk";
-type DocumentItem = { name: string; type: string; meta: string; status: string };
+type DocumentItem = { id?: string; name: string; type: string; meta: string; status: string };
+type KnowledgeDocument = { id: string; filename: string; category: string; industry?: string | null; validUntil?: string | null; status: string; chunkCount: number };
 type ParsedRequirement = { requirementNo: string; category: string; content: string; mandatory: boolean; sourceLocation: string };
 type ParsedProject = { id: string; name: string; requirementCount: number; requirements: ParsedRequirement[] };
 type GenerationResult = { riskSummary: { high: number; medium: number; low: number }; downloads: { excel: string; docx: string }; modules: Record<string, string> };
@@ -56,9 +57,22 @@ export default function DashboardClient({ displayName }: { displayName: string }
     const controller = new AbortController();
     fetch(`${LOCAL_RAG_API}/health`, { signal: controller.signal })
       .then((response) => response.ok ? response.json() : Promise.reject())
-      .then((payload) => {
+      .then(async (payload) => {
         setEngineOnline(payload.status === "ok");
         setEngineModels(payload.ollama?.models || []);
+        if (payload.status === "ok") {
+          const response = await fetch(`${LOCAL_RAG_API}/v1/knowledge`, { signal: controller.signal });
+          if (response.ok) {
+            const knowledge = await response.json();
+            setDocuments((knowledge.documents || []).map((document: KnowledgeDocument) => ({
+              id: document.id,
+              name: document.filename,
+              type: document.filename.split(".").pop()?.toUpperCase().slice(0, 3) ?? "FILE",
+              meta: `${document.category || "待分类"}${document.industry ? ` · ${document.industry}` : ""} · ${document.chunkCount} 个知识切片`,
+              status: document.status === "ready" ? "已入库" : document.status,
+            })));
+          }
+        }
       })
       .catch(() => setEngineOnline(false));
     return () => controller.abort();
@@ -71,7 +85,9 @@ export default function DashboardClient({ displayName }: { displayName: string }
 
   async function handleFiles(files: FileList | null) {
     if (!files?.length) return;
-    const additions = Array.from(files).map((file) => ({
+    const selectedFiles = Array.from(files);
+    const additions = selectedFiles.map((file) => ({
+      id: `pending-${file.name}-${file.lastModified}`,
       name: file.name,
       type: file.name.split(".").pop()?.toUpperCase().slice(0, 3) ?? "FILE",
       meta: `待分类 · ${(file.size / 1024 / 1024).toFixed(1)} MB`,
@@ -80,7 +96,8 @@ export default function DashboardClient({ displayName }: { displayName: string }
     setDocuments((current) => [...additions, ...current]);
     showToast(`已接收 ${files.length} 个文件，正在解析与切片`);
 
-    for (const file of Array.from(files)) {
+    for (const file of selectedFiles) {
+      const pendingId = `pending-${file.name}-${file.lastModified}`;
       const form = new FormData();
       form.append("category", "综合");
       form.append("industry", "高校食堂");
@@ -88,8 +105,17 @@ export default function DashboardClient({ displayName }: { displayName: string }
       try {
         const target = engineOnline ? `${LOCAL_RAG_API}/v1/knowledge/upload` : "/api/documents";
         const response = await fetch(target, { method: "POST", body: form });
-        if (!response.ok) throw new Error((await response.json()).error || "上传失败");
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "上传失败");
+        setDocuments((current) => current.map((document) => document.id === pendingId ? {
+          ...document,
+          id: payload.document?.id || pendingId,
+          meta: payload.document?.chunkCount ? `综合 · 高校食堂 · ${payload.document.chunkCount} 个知识切片` : document.meta,
+          status: "已入库",
+        } : document));
+        showToast(`${file.name} 已完成解析并入库`);
       } catch (error) {
+        setDocuments((current) => current.map((document) => document.id === pendingId ? { ...document, status: "处理失败" } : document));
         showToast(error instanceof Error ? error.message : "上传失败，请检查本地引擎");
       }
     }
@@ -245,6 +271,7 @@ function Knowledge({ documents, onFiles }: { documents: DocumentItem[]; onFiles:
           <label className="dropzone">
             <div><strong>拖拽企业资料到这里，或点击选择文件</strong><p>当前支持文本型 PDF、DOCX、Excel、CSV 和 TXT；系统将自动解析、切片、向量化和打标签。</p><input type="file" multiple accept=".pdf,.docx,.xls,.xlsx,.csv,.txt" onChange={(e) => onFiles(e.target.files)} /></div>
           </label>
+          <div className="callout" style={{ marginTop: 12 }}><h4>这里只上传企业自有资料</h4><p>招标文件请到“投标项目”上传，避免把采购要求误判成企业资质或技术能力。</p></div>
           <div className="doc-list">
             {documents.map((doc, index) => <div className="doc-row" key={`${doc.name}-${index}`}><div className="doc-icon">{doc.type}</div><div><b>{doc.name}</b><small>{doc.meta}</small></div><span>{doc.status}</span><span>•••</span></div>)}
           </div>

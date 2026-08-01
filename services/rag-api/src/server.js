@@ -42,7 +42,10 @@ app.get("/health", async () => {
 });
 
 app.get("/v1/knowledge", async () => {
-  const { rows } = await pool.query("SELECT id, filename, category, industry, product_type AS \"productType\", valid_until AS \"validUntil\", status, created_at AS \"createdAt\" FROM kb_articles WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100", [config.organizationId]);
+  const { rows } = await pool.query(`SELECT a.id, a.filename, a.category, a.industry, a.product_type AS "productType",
+    a.valid_until AS "validUntil", a.status, a.created_at AS "createdAt", COUNT(c.id)::int AS "chunkCount"
+    FROM kb_articles a LEFT JOIN kb_chunks c ON c.article_id = a.id
+    WHERE a.organization_id=$1 GROUP BY a.id ORDER BY a.created_at DESC LIMIT 100`, [config.organizationId]);
   return { documents: rows };
 });
 
