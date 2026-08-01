@@ -11,7 +11,12 @@
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
     "test": "npm run build && node --test tests/rendered-html.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "infra:up": "docker compose up -d postgres redis",
+    "infra:down": "docker compose down",
+    "rag:dev": "npm --prefix services/rag-api run dev",
+    "rag:start": "npm --prefix services/rag-api start",
+    "rag:test": "npm --prefix services/rag-api test"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

@@ -1,0 +1,22 @@
+{
+  "name": "nuoya-rag-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch src/server.js",
+    "start": "node --env-file-if-exists=../../.env src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.1.0",
+    "@fastify/multipart": "^9.2.1",
+    "docx": "^9.5.1",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.6.1",
+    "mammoth": "^1.11.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.16.3",
+    "xlsx": "^0.18.5"
+  }
+}

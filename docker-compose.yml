@@ -1,0 +1,37 @@
+name: nuoya-ai
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nuoya_rag}
+      POSTGRES_USER: ${POSTGRES_USER:-nuoya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nuoya_dev_password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54329}:5432"
+    volumes:
+      - nuoya_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nuoya} -d ${POSTGRES_DB:-nuoya_rag}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-63799}:6379"
+    volumes:
+      - nuoya_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  nuoya_pg_data:
+  nuoya_redis_data:
