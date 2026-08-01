@@ -16,7 +16,8 @@ import { hybridSearch } from "./retrieval.js";
 const app = Fastify({ logger: true, bodyLimit: 60 * 1024 * 1024, requestTimeout: 10 * 60 * 1000 });
 await app.register(cors, {
   origin(origin, callback) {
-    if (!origin || config.allowedOrigins.includes(origin)) callback(null, true);
+    const isLocalFrontend = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin || "");
+    if (!origin || isLocalFrontend || config.allowedOrigins.includes(origin)) callback(null, true);
     else callback(null, false);
   },
 });
