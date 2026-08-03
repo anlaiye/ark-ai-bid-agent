@@ -45,8 +45,8 @@ export default function Home() {
     <main className="landing-shell">
       <nav className="landing-nav" aria-label="主导航">
         <Link className="brand" href="/">
-          <span className="brand-mark">N</span>
-          <span>挪亚 AI</span>
+          <span className="brand-mark">方</span>
+          <span>方舟 AI</span>
         </Link>
         <div className="nav-links">
           <a href="#product">产品能力</a>
@@ -76,9 +76,9 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="hero-product" aria-label="挪亚 AI 标书生成工作台预览">
+        <div className="hero-product" aria-label="方舟 AI 标书生成工作台预览">
           <div className="product-topbar">
-            <div className="mini-brand"><span className="brand-mark small">N</span>挪亚 AI</div>
+            <div className="mini-brand"><span className="brand-mark small">方</span>方舟 AI</div>
             <div className="window-dots"><span /><span /><span /></div>
           </div>
           <div className="product-body">
@@ -167,7 +167,7 @@ export default function Home() {
       </section>
 
       <footer className="landing-footer">
-        <Link className="brand" href="/"><span className="brand-mark">N</span><span>挪亚 AI</span></Link>
+        <Link className="brand" href="/"><span className="brand-mark">方</span><span>方舟 AI</span></Link>
         <p>让每一次投标，都建立在企业真实能力之上。</p>
         <Link className="text-link" href="/dashboard">进入工作台 →</Link>
       </footer>

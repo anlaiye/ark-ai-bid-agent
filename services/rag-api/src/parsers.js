@@ -1,7 +1,8 @@
 import path from "node:path";
+import { Readable } from "node:stream";
+import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import pdfParse from "pdf-parse";
-import * as XLSX from "xlsx";
 
 function normalize(text) {
   return String(text || "")
@@ -11,13 +12,24 @@ function normalize(text) {
     .trim();
 }
 
-function parseWorkbook(buffer) {
-  const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
-  return workbook.SheetNames.map((sheetName) => {
-    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, raw: false, defval: "" });
-    const table = rows.map((row) => row.map((cell) => String(cell).trim()).join("\t")).filter(Boolean).join("\n");
-    return `【工作表：${sheetName}】\n${table}`;
-  }).join("\n\n");
+function worksheetText(worksheet) {
+  const rows = [];
+  worksheet.eachRow({ includeEmpty: false }, (row) => {
+    const cells = [];
+    for (let index = 1; index <= row.cellCount; index += 1) cells.push(String(row.getCell(index).text || "").trim());
+    if (cells.some(Boolean)) rows.push(cells.join("\t"));
+  });
+  return `【工作表：${worksheet.name}】\n${rows.join("\n")}`;
+}
+
+async function parseWorkbook(buffer, extension) {
+  const workbook = new ExcelJS.Workbook();
+  if (extension === ".csv") {
+    const worksheet = await workbook.csv.read(Readable.from(buffer));
+    return worksheetText(worksheet);
+  }
+  await workbook.xlsx.load(buffer);
+  return workbook.worksheets.map(worksheetText).join("\n\n");
 }
 
 export async function extractText(buffer, filename, mimeType = "") {
@@ -32,11 +44,14 @@ export async function extractText(buffer, filename, mimeType = "") {
     const result = await mammoth.extractRawText({ buffer });
     return normalize(result.value);
   }
-  if ([".xlsx", ".xls", ".csv"].includes(extension) || mimeType.includes("spreadsheet")) {
-    return normalize(parseWorkbook(buffer));
+  if ([".xlsx", ".csv"].includes(extension) || mimeType.includes("spreadsheetml")) {
+    return normalize(await parseWorkbook(buffer, extension));
+  }
+  if (extension === ".xls") {
+    throw new Error("为保证文件解析安全，暂不支持旧版 XLS；请另存为 XLSX 后重试");
   }
   if ([".txt", ".md", ".json"].includes(extension) || mimeType.startsWith("text/")) {
     return normalize(buffer.toString("utf8"));
   }
-  throw new Error(`暂不支持 ${extension || mimeType} 文件；当前支持 PDF、DOCX、XLSX、XLS、CSV、TXT`);
+  throw new Error(`暂不支持 ${extension || mimeType} 文件；当前支持 PDF、DOCX、XLSX、CSV、TXT`);
 }

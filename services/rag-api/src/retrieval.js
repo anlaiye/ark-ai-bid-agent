@@ -15,23 +15,24 @@ function keywordScore(query, queryBigrams, row) {
 
 async function vectorSearch({ organizationId, queryEmbedding, filters, topK }) {
   const values = [organizationId, vectorLiteral(queryEmbedding), topK];
-  const conditions = ["organization_id = $1", "(metadata->>'validUntil' IS NULL OR (metadata->>'validUntil')::date >= CURRENT_DATE)"];
-  if (filters.industry) { values.push(filters.industry); conditions.push(`(metadata->>'industry' IS NULL OR metadata->>'industry' = $${values.length})`); }
-  if (filters.category) { values.push(filters.category); conditions.push(`(metadata->>'category' IS NULL OR metadata->>'category' = $${values.length} OR metadata->>'category' = '综合')`); }
-  const sql = `SELECT id, article_id, content, chunk_type, metadata, bigrams,
-      1 - (embedding <=> $2::vector) AS score
-    FROM kb_chunks WHERE ${conditions.join(" AND ")}
-    ORDER BY embedding <=> $2::vector LIMIT $3`;
+  const conditions = ["c.organization_id = $1", "a.source_type = 'enterprise_evidence'", "a.status = 'ready'", "(c.metadata->>'validUntil' IS NULL OR (c.metadata->>'validUntil')::date >= CURRENT_DATE)"];
+  if (filters.industry) { values.push(filters.industry); conditions.push(`(c.metadata->>'industry' IS NULL OR c.metadata->>'industry' = $${values.length})`); }
+  if (filters.category) { values.push(filters.category); conditions.push(`(c.metadata->>'category' IS NULL OR c.metadata->>'category' = $${values.length} OR c.metadata->>'category' = '综合')`); }
+  const sql = `SELECT c.id, c.article_id, c.content, c.chunk_type, c.metadata, c.bigrams,
+      1 - (c.embedding <=> $2::vector) AS score
+    FROM kb_chunks c JOIN kb_articles a ON a.id = c.article_id WHERE ${conditions.join(" AND ")}
+    ORDER BY c.embedding <=> $2::vector LIMIT $3`;
   const { rows } = await pool.query(sql, values);
   return rows.map((row) => ({ ...row, score: Number(row.score), route: "vector" }));
 }
 
 async function keywordSearch({ organizationId, query, filters, topK }) {
   const values = [organizationId];
-  const conditions = ["organization_id = $1", "(metadata->>'validUntil' IS NULL OR (metadata->>'validUntil')::date >= CURRENT_DATE)"];
-  if (filters.industry) { values.push(filters.industry); conditions.push(`(metadata->>'industry' IS NULL OR metadata->>'industry' = $${values.length})`); }
-  if (filters.category) { values.push(filters.category); conditions.push(`(metadata->>'category' IS NULL OR metadata->>'category' = $${values.length} OR metadata->>'category' = '综合')`); }
-  const { rows } = await pool.query(`SELECT id, article_id, content, chunk_type, metadata, bigrams FROM kb_chunks WHERE ${conditions.join(" AND ")} ORDER BY created_at DESC LIMIT 500`, values);
+  const conditions = ["c.organization_id = $1", "a.source_type = 'enterprise_evidence'", "a.status = 'ready'", "(c.metadata->>'validUntil' IS NULL OR (c.metadata->>'validUntil')::date >= CURRENT_DATE)"];
+  if (filters.industry) { values.push(filters.industry); conditions.push(`(c.metadata->>'industry' IS NULL OR c.metadata->>'industry' = $${values.length})`); }
+  if (filters.category) { values.push(filters.category); conditions.push(`(c.metadata->>'category' IS NULL OR c.metadata->>'category' = $${values.length} OR c.metadata->>'category' = '综合')`); }
+  const { rows } = await pool.query(`SELECT c.id, c.article_id, c.content, c.chunk_type, c.metadata, c.bigrams
+    FROM kb_chunks c JOIN kb_articles a ON a.id = c.article_id WHERE ${conditions.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`, values);
   const queryBigrams = charBigrams(query);
   return rows.map((row) => ({ ...row, score: keywordScore(query, queryBigrams, row), route: "keyword" }))
     .filter((row) => row.score > 0)

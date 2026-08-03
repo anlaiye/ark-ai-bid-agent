@@ -10,7 +10,19 @@ function sliceWithOverlap(text, size, overlap) {
   const chunks = [];
   let start = 0;
   while (start < text.length) {
-    const end = Math.min(text.length, start + size);
+    if (start > 0) {
+      const startWindow = text.slice(start, Math.min(text.length, start + overlap));
+      const boundary = startWindow.search(/[。！？；\n]/);
+      if (boundary >= 0) start += boundary + 1;
+    }
+    const idealEnd = Math.min(text.length, start + size);
+    let end = idealEnd;
+    if (idealEnd < text.length) {
+      const endWindowStart = Math.max(start + Math.floor(size * 0.65), idealEnd - 90);
+      const endWindow = text.slice(endWindowStart, idealEnd);
+      const matches = [...endWindow.matchAll(/[。！？；\n]/g)];
+      if (matches.length) end = endWindowStart + matches.at(-1).index + 1;
+    }
     chunks.push(text.slice(start, end).trim());
     if (end >= text.length) break;
     start = Math.max(start + 1, end - overlap);

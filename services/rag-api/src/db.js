@@ -22,6 +22,7 @@ const schema = [
     valid_until date,
     storage_path text NOT NULL,
     content_hash text NOT NULL,
+    source_type text NOT NULL DEFAULT 'enterprise_evidence',
     status text NOT NULL DEFAULT 'ready',
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
@@ -45,6 +46,7 @@ const schema = [
     industry text,
     filename text NOT NULL,
     source_text text NOT NULL,
+    project_info jsonb NOT NULL DEFAULT '{}'::jsonb,
     status text NOT NULL DEFAULT 'parsed',
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
@@ -70,6 +72,28 @@ const schema = [
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE(project_id, requirement_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS scoring_criteria (
+    id uuid PRIMARY KEY,
+    project_id uuid NOT NULL REFERENCES tender_projects(id) ON DELETE CASCADE,
+    criterion_no text,
+    category text NOT NULL,
+    content text NOT NULL,
+    max_score numeric(10,2) NOT NULL DEFAULT 0,
+    evidence_requirements jsonb NOT NULL DEFAULT '[]'::jsonb,
+    source_location text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS scoring_assessments (
+    id uuid PRIMARY KEY,
+    project_id uuid NOT NULL REFERENCES tender_projects(id) ON DELETE CASCADE,
+    criterion_id uuid NOT NULL REFERENCES scoring_criteria(id) ON DELETE CASCADE,
+    estimated_score numeric(10,2) NOT NULL DEFAULT 0,
+    conclusion text NOT NULL,
+    gap text,
+    evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(project_id, criterion_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS generated_documents (
     id uuid PRIMARY KEY,
     project_id uuid NOT NULL REFERENCES tender_projects(id) ON DELETE CASCADE,
@@ -78,11 +102,35 @@ const schema = [
     file_path text,
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS organization_settings (
+    organization_id text PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    risk_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS generation_versions (
+    id uuid PRIMARY KEY,
+    project_id uuid NOT NULL REFERENCES tender_projects(id) ON DELETE CASCADE,
+    version_no integer NOT NULL,
+    risk_summary jsonb NOT NULL DEFAULT '{}'::jsonb,
+    score_summary jsonb NOT NULL DEFAULT '{}'::jsonb,
+    excel_path text,
+    docx_path text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(project_id, version_no)
+  )`,
+  "ALTER TABLE kb_articles ADD COLUMN IF NOT EXISTS source_type text NOT NULL DEFAULT 'enterprise_evidence'",
+  "ALTER TABLE tender_projects ADD COLUMN IF NOT EXISTS project_info jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS version_id uuid",
   "CREATE INDEX IF NOT EXISTS kb_chunks_org_idx ON kb_chunks(organization_id)",
+  "CREATE INDEX IF NOT EXISTS kb_articles_source_type_idx ON kb_articles(organization_id, source_type)",
   "CREATE INDEX IF NOT EXISTS kb_chunks_metadata_idx ON kb_chunks USING gin(metadata)",
   "CREATE INDEX IF NOT EXISTS kb_chunks_embedding_hnsw_idx ON kb_chunks USING hnsw (embedding vector_cosine_ops)",
   "CREATE INDEX IF NOT EXISTS tender_requirements_project_idx ON tender_requirements(project_id)",
   "CREATE INDEX IF NOT EXISTS response_matrix_project_idx ON response_matrix(project_id, risk_level)",
+  "CREATE INDEX IF NOT EXISTS scoring_criteria_project_idx ON scoring_criteria(project_id)",
+  "CREATE INDEX IF NOT EXISTS scoring_assessments_project_idx ON scoring_assessments(project_id)",
+  "CREATE INDEX IF NOT EXISTS generated_documents_version_idx ON generated_documents(project_id, version_id)",
+  "CREATE INDEX IF NOT EXISTS generation_versions_project_idx ON generation_versions(project_id, version_no DESC)",
 ];
 
 export async function migrate() {
@@ -90,9 +138,14 @@ export async function migrate() {
   try {
     for (const statement of schema) await client.query(statement);
     await client.query(
-      "INSERT INTO organizations(id, name, industry) VALUES($1, $2, $3) ON CONFLICT(id) DO NOTHING",
-      [config.organizationId, "挪亚智慧科技有限公司", "高校食堂"],
+      "INSERT INTO organizations(id, name, industry) VALUES($1, $2, $3) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
+      [config.organizationId, config.organizationName, "高校食堂"],
     );
+    await client.query(`UPDATE kb_articles SET source_type='tender', status='quarantined'
+      WHERE source_type='enterprise_evidence' AND (
+        filename ILIKE '%招标文件%' OR filename ILIKE '%采购文件%' OR filename ILIKE '%磋商文件%'
+        OR (filename ILIKE '%采购项目%' AND filename ILIKE '%公开%')
+      )`);
   } finally {
     client.release();
   }

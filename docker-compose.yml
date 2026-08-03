@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-nuoya_rag}
       POSTGRES_USER: ${POSTGRES_USER:-nuoya}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nuoya_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ark_local_demo_password}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-54329}:5432"
     volumes:

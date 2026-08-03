@@ -8,7 +8,7 @@ function conclusionLabel(row) {
   return row.conclusion || (row.riskLevel === "high" ? "不满足" : "待确认");
 }
 
-export async function exportMatrixExcel(project, matrix) {
+export async function exportMatrixExcel(project, matrix, versionNo) {
   await fs.mkdir(config.exportDir, { recursive: true });
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "挪亚 AI 招标助手";
@@ -37,12 +37,13 @@ export async function exportMatrixExcel(project, matrix) {
     row.alignment = { vertical: "top", wrapText: true };
     if (rowIndex > 1) row.height = 70;
   });
-  const filePath = path.join(config.exportDir, `${project.id}-response-matrix.xlsx`);
+  const versionSuffix = versionNo ? `-v${versionNo}` : "";
+  const filePath = path.join(config.exportDir, `${project.id}${versionSuffix}-response-matrix.xlsx`);
   await workbook.xlsx.writeFile(filePath);
   return filePath;
 }
 
-export async function exportBidDocx(project, modules, matrix) {
+export async function exportBidDocx(project, modules, matrix, versionNo) {
   await fs.mkdir(config.exportDir, { recursive: true });
   const children = [
     new Paragraph({ text: project.name, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
@@ -61,7 +62,8 @@ export async function exportBidDocx(project, modules, matrix) {
     ],
   }));
   const document = new Document({ sections: [{ children }] });
-  const filePath = path.join(config.exportDir, `${project.id}-bid-draft.docx`);
+  const versionSuffix = versionNo ? `-v${versionNo}` : "";
+  const filePath = path.join(config.exportDir, `${project.id}${versionSuffix}-bid-draft.docx`);
   await fs.writeFile(filePath, await Packer.toBuffer(document));
   return filePath;
 }
