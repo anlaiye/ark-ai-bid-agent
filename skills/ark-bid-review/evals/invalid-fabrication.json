@@ -1,0 +1,23 @@
+{
+  "project": {
+    "name": "反例：无证据却宣称满足",
+    "bid_deadline": "2026-12-31T17:00:00+08:00"
+  },
+  "bid_decision": {
+    "status": "eligible"
+  },
+  "requirements": [
+    {
+      "id": "Q-001",
+      "source_text": "须提供三项同类业绩",
+      "mandatory": true,
+      "response_order": 1,
+      "status": "met",
+      "response": "完全满足",
+      "evidence_ids": []
+    }
+  ],
+  "scoring": [],
+  "risks": [],
+  "evidence": []
+}
