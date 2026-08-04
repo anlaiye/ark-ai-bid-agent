@@ -121,6 +121,30 @@ npm run dev
 5. 在“评分对标”和“风险检测”中处理失分缺口与废标隐患。
 6. 人工终审后下载 Excel 响应矩阵和 Word 标书审核稿。
 
+## 可复用 Skill
+
+仓库内提供独立的 [`ark-bid-review`](./skills/ark-bid-review) Skill，可在 Codex 等支持 `SKILL.md` 的 Agent 环境中复用方舟 AI 的核心方法：
+
+- 招标要求结构化抽取与资格闸门；
+- 向量语义 + 2-gram/精确关键词双路检索；
+- 企业证据矩阵、评分项对标和偏离分析；
+- 废标风险分级与证据化标书草稿；
+- 确定性 JSON 校验，阻止“无证据却标满足”等结果流入定稿。
+
+安装到本机 Codex：
+
+```bash
+cp -R skills/ark-bid-review ~/.codex/skills/
+```
+
+重启 Codex 后可直接说：
+
+```text
+使用 $ark-bid-review 审查这份招标文件，并输出投标资格、证据矩阵、评分差距和废标风险。
+```
+
+Skill 是一套可复用工作流和质量护栏，不包含企业私有资料，也不会替企业自动签章或提交投标。
+
 ## Docker 隔离与数据安全
 
 本项目使用独立 Compose 项目、端口和数据卷：

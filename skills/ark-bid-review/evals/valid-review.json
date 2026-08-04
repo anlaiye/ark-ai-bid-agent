@@ -1,0 +1,79 @@
+{
+  "project": {
+    "name": "校园智慧食安设备采购项目",
+    "project_no": "DEMO-001",
+    "bid_deadline": "2026-12-31T17:00:00+08:00"
+  },
+  "bid_decision": {
+    "status": "conditional",
+    "reason": "技术参数已匹配，人员证明仍待补充"
+  },
+  "requirements": [
+    {
+      "id": "Q-001",
+      "category": "qualification",
+      "source_text": "投标人须具备有效营业执照",
+      "mandatory": true,
+      "response_order": 1,
+      "status": "met",
+      "response": "已提供有效营业执照。[E-001]",
+      "evidence_ids": ["E-001"]
+    },
+    {
+      "id": "Q-002",
+      "category": "qualification",
+      "source_text": "项目负责人须提供近三个月社保证明",
+      "mandatory": true,
+      "response_order": 2,
+      "status": "insufficient_evidence",
+      "response": "待补充项目负责人近三个月社保证明。",
+      "evidence_ids": []
+    }
+  ],
+  "scoring": [
+    {
+      "id": "S-001",
+      "source_text": "同类业绩最高 6 分",
+      "max_score": 6,
+      "estimated_score": 4,
+      "evidence_ids": ["E-002"],
+      "gap": "再补一项有效业绩可增加 2 分"
+    }
+  ],
+  "risks": [
+    {
+      "id": "R-001",
+      "severity": "high",
+      "category": "qualification",
+      "description": "项目负责人社保证明缺失",
+      "requirement_id": "Q-002",
+      "evidence_ids": [],
+      "impact": "可能导致资格审查不通过",
+      "action": "商务负责人在定稿前补齐证明",
+      "owner": "商务",
+      "status": "open"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E-001",
+      "type": "qualification",
+      "title": "营业执照",
+      "source_file": "营业执照.pdf",
+      "source_location": "第 1 页",
+      "retrieval_route": "keyword",
+      "valid_until": "2030-12-31T00:00:00+08:00",
+      "verified": true
+    },
+    {
+      "id": "E-002",
+      "type": "case",
+      "title": "智慧食安项目合同",
+      "source_file": "案例合同.pdf",
+      "source_location": "第 2-8 页",
+      "retrieval_route": "vector",
+      "valid_until": "unknown",
+      "verified": true
+    }
+  ]
+}
